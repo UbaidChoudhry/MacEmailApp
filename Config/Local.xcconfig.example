@@ -1,0 +1,5 @@
+// Copy to Config/Local.xcconfig. This file is intentionally ignored by Git.
+// Desktop OAuth credentials identify this installed app but are not a safe place
+// for server secrets. Never place refresh tokens or API keys here.
+GOOGLE_OAUTH_CLIENT_ID = YOUR_DESKTOP_CLIENT_ID.apps.googleusercontent.com
+GOOGLE_OAUTH_CLIENT_SECRET =

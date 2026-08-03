@@ -1,0 +1,37 @@
+.DS_Store
+.swiftpm/
+.build/
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+*.xcarchive
+*.xcresult
+*.dSYM
+
+# Local OAuth configuration and downloaded client credentials
+Config/Local.xcconfig
+Config/GoogleOAuth.plist
+client_secret*.json
+GoogleService-Info.plist
+.env
+.env.*
+!.env.example
+
+# Signing credentials and private keys
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+
+# Local mail cache and temporary diagnostics
+MailData/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.log

@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:MacEmailApp}",
+            "name": "Debug MacEmailApp",
+            "target": "MacEmailApp",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug MacEmailApp"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:MacEmailApp}",
+            "name": "Release MacEmailApp",
+            "target": "MacEmailApp",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release MacEmailApp"
+        }
+    ]
+}
