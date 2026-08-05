@@ -94,4 +94,28 @@ final class MacEmailAppTests: XCTestCase {
         XCTAssertFalse(FocusedInbox.includes(labels: ["INBOX", "CATEGORY_UPDATES"]))
         XCTAssertFalse(FocusedInbox.includes(labels: ["CATEGORY_PERSONAL"]))
     }
+
+    func testGmailHistoryDecodesLabelChanges() throws {
+        let json = """
+        {
+          "history": [{
+            "id": "42",
+            "labelsAdded": [{
+              "message": { "id": "message-1", "threadId": "thread-1" },
+              "labelIds": ["SPAM"]
+            }],
+            "labelsRemoved": [{
+              "message": { "id": "message-1", "threadId": "thread-1" },
+              "labelIds": ["INBOX"]
+            }]
+          }],
+          "historyId": "43"
+        }
+        """
+
+        let history = try JSONDecoder().decode(GmailHistoryResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(history.history?.first?.labelsAdded?.first?.message.threadId, "thread-1")
+        XCTAssertEqual(history.history?.first?.labelsAdded?.first?.labelIds, ["SPAM"])
+        XCTAssertEqual(history.history?.first?.labelsRemoved?.first?.labelIds, ["INBOX"])
+    }
 }

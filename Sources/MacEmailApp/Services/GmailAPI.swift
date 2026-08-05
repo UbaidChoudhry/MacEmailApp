@@ -17,6 +17,11 @@ enum GmailAPIError: LocalizedError {
         if case .http(let status, _) = self { return status == 404 }
         return false
     }
+
+    var isNotFound: Bool {
+        if case .http(let status, _) = self { return status == 404 }
+        return false
+    }
 }
 
 struct GmailAccountSession: Sendable {
@@ -98,10 +103,22 @@ struct GmailHistoryResponse: Decodable {
 struct GmailHistoryRecord: Decodable {
     let id: String
     let messagesAdded: [GmailHistoryMessageAdded]?
+    let messagesDeleted: [GmailHistoryMessageDeleted]?
+    let labelsAdded: [GmailHistoryLabelChange]?
+    let labelsRemoved: [GmailHistoryLabelChange]?
 }
 
 struct GmailHistoryMessageAdded: Decodable {
     let message: GmailMessageReference
+}
+
+struct GmailHistoryMessageDeleted: Decodable {
+    let message: GmailMessageReference
+}
+
+struct GmailHistoryLabelChange: Decodable {
+    let message: GmailMessageReference
+    let labelIds: [String]?
 }
 
 struct GmailMessageReference: Decodable {

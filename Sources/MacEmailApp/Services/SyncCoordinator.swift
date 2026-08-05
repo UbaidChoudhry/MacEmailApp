@@ -106,7 +106,8 @@ final class SyncCoordinator: ObservableObject {
         var pageToken: String?
         var latestHistoryID = historyID
         var newMessages: [NewInboxMessage] = []
-        var processedThreadIDs = Set<String>()
+        var changedThreadIDs = Set<String>()
+        var newMessageByThreadID: [String: GmailMessageReference] = [:]
 
         repeat {
             let page = try await gmail.history(for: session, startingAt: historyID, pageToken: pageToken)
@@ -114,37 +115,57 @@ final class SyncCoordinator: ObservableObject {
             for record in page.history ?? [] {
                 for addition in record.messagesAdded ?? [] {
                     let message = addition.message
-                    guard processedThreadIDs.insert(message.threadId).inserted else { continue }
-                    var thread = try await gmail.thread(for: session, id: message.threadId)
-                    if requiresFullContent(account: account, rules: rules, context: context) {
-                        thread = try await gmail.thread(for: session, id: message.threadId, format: "full")
-                    }
-                    let snapshot = upsert(thread: thread, account: account, context: context)
-                    guard message.labelIds?.contains(MailboxRole.inbox.rawValue) == true,
-                          message.labelIds?.contains("UNREAD") == true
-                    else { continue }
-
-                    let ruleResult = try await rules.applyIncomingRules(
-                        account: account,
-                        thread: snapshot,
-                        messageID: message.id,
-                        context: context
-                    )
-                    if ruleResult.shouldNotify {
-                        newMessages.append(
-                            NewInboxMessage(
-                                accountKey: account.accountKey,
-                                threadID: snapshot.gmailThreadID,
-                                messageID: message.id,
-                                sender: snapshot.senderName,
-                                subject: snapshot.subject
-                            )
-                        )
-                    }
+                    changedThreadIDs.insert(message.threadId)
+                    newMessageByThreadID[message.threadId] = newMessageByThreadID[message.threadId] ?? message
+                }
+                for change in record.labelsAdded ?? [] {
+                    changedThreadIDs.insert(change.message.threadId)
+                }
+                for change in record.labelsRemoved ?? [] {
+                    changedThreadIDs.insert(change.message.threadId)
+                }
+                for deletion in record.messagesDeleted ?? [] {
+                    changedThreadIDs.insert(deletion.message.threadId)
                 }
             }
             pageToken = page.nextPageToken
         } while pageToken != nil
+
+        for threadID in changedThreadIDs {
+            do {
+                var remoteThread = try await gmail.thread(for: session, id: threadID)
+                let receivedMessage = newMessageByThreadID[threadID]
+                if receivedMessage != nil, requiresFullContent(account: account, rules: rules, context: context) {
+                    remoteThread = try await gmail.thread(for: session, id: threadID, format: "full")
+                }
+                let snapshot = upsert(thread: remoteThread, account: account, context: context)
+
+                guard let receivedMessage,
+                      snapshot.labelIDs.contains(MailboxRole.inbox.rawValue),
+                      snapshot.hasUnread
+                else { continue }
+
+                let ruleResult = try await rules.applyIncomingRules(
+                    account: account,
+                    thread: snapshot,
+                    messageID: receivedMessage.id,
+                    context: context
+                )
+                if ruleResult.shouldNotify {
+                    newMessages.append(
+                        NewInboxMessage(
+                            accountKey: account.accountKey,
+                            threadID: snapshot.gmailThreadID,
+                            messageID: receivedMessage.id,
+                            sender: snapshot.senderName,
+                            subject: snapshot.subject
+                        )
+                    )
+                }
+            } catch let error as GmailAPIError where error.isNotFound {
+                removeCachedThread(id: threadID, accountKey: account.accountKey, context: context)
+            }
+        }
 
         account.lastHistoryID = latestHistoryID
         try await refreshLabels(for: account, context: context)
@@ -260,22 +281,33 @@ final class SyncCoordinator: ObservableObject {
             $0.accountKey == accountKey && $0.latestDate < cutoff && ($0.lastOpenedAt == nil || $0.lastOpenedAt! < cutoff)
         })
         for thread in (try? context.fetch(descriptor)) ?? [] {
-            let threadKey = thread.key
-            let messageDescriptor = FetchDescriptor<MailMessage>(predicate: #Predicate {
-                $0.threadKey == threadKey
-            })
-            for message in (try? context.fetch(messageDescriptor)) ?? [] {
-                let messageKey = message.key
-                let attachmentDescriptor = FetchDescriptor<AttachmentMetadata>(predicate: #Predicate {
-                    $0.messageKey == messageKey
-                })
-                for attachment in (try? context.fetch(attachmentDescriptor)) ?? [] {
-                    context.delete(attachment)
-                }
-                context.delete(message)
-            }
-            context.delete(thread)
+            deleteCachedThread(thread, context: context)
         }
+    }
+
+    private func removeCachedThread(id: String, accountKey: String, context: ModelContext) {
+        let key = "\(accountKey):\(id)"
+        let descriptor = FetchDescriptor<MailThread>(predicate: #Predicate { $0.key == key })
+        guard let thread = (try? context.fetch(descriptor))?.first else { return }
+        deleteCachedThread(thread, context: context)
+    }
+
+    private func deleteCachedThread(_ thread: MailThread, context: ModelContext) {
+        let threadKey = thread.key
+        let messageDescriptor = FetchDescriptor<MailMessage>(predicate: #Predicate {
+            $0.threadKey == threadKey
+        })
+        for message in (try? context.fetch(messageDescriptor)) ?? [] {
+            let messageKey = message.key
+            let attachmentDescriptor = FetchDescriptor<AttachmentMetadata>(predicate: #Predicate {
+                $0.messageKey == messageKey
+            })
+            for attachment in (try? context.fetch(attachmentDescriptor)) ?? [] {
+                context.delete(attachment)
+            }
+            context.delete(message)
+        }
+        context.delete(thread)
     }
 
     /// Labels are fetched as part of every full sync. Their absence means this
