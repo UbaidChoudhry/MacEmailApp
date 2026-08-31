@@ -8,7 +8,7 @@ let package = Package(
         .executable(name: "MacEmailApp", targets: ["MacEmailApp"])
     ],
     dependencies: [
-        .package(url: "https://github.com/openid/AppAuth-iOS.git", from: "2.0.0")
+        .package(url: "https://github.com/openid/AppAuth-iOS.git", from: "3.0.0")
     ],
     targets: [
         .executableTarget(
